@@ -7,7 +7,11 @@ Run with: python examples/async_routing.py
 """
 
 import asyncio
+import sys
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from llmgateway.gateway import AsyncLLMGateway
 from llmgateway.providers import MODEL_REGISTRY, MockModelClient

@@ -7,6 +7,11 @@ degraded APIs.
 Run with: python examples/circuit_breaker_demo.py
 """
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
 from llmgateway.circuit_breaker import CircuitBreaker
 from llmgateway.gateway import LLMGateway
 from llmgateway.providers import MODEL_REGISTRY, MockModelClient

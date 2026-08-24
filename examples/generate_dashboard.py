@@ -4,7 +4,10 @@ Run with: python examples/generate_dashboard.py
 Then open /tmp/llmgateway_example_dashboard.html in a browser.
 """
 
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from llmgateway.dashboard import write_dashboard
 from llmgateway.gateway import LLMGateway

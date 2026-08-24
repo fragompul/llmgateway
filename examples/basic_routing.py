@@ -3,6 +3,11 @@
 Run with: python examples/basic_routing.py
 """
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
 from llmgateway.gateway import LLMGateway
 from llmgateway.providers import MODEL_REGISTRY, MockModelClient
 from llmgateway.strategies import CostOptimizedStrategy

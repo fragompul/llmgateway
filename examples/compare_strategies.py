@@ -5,6 +5,11 @@ quality tradeoff concrete instead of abstract.
 Run with: python examples/compare_strategies.py
 """
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
 from llmgateway.gateway import LLMGateway
 from llmgateway.metrics import MetricsStore, aggregate_by_model
 from llmgateway.providers import MODEL_REGISTRY, MockModelClient
