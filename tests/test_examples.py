@@ -1,14 +1,15 @@
-"""Runs the example scripts as integration tests so they can't silently rot."""
+"""Runs all example scripts as integration tests to prevent code rot."""
 
 import importlib
 import sys
 from pathlib import Path
+from typing import Any
 
 EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 sys.path.insert(0, str(EXAMPLES_DIR))
 
 
-def _load(module_name: str):
+def _load(module_name: str) -> Any:
     return importlib.import_module(module_name)
 
 
@@ -30,5 +31,33 @@ def test_generate_dashboard_example_writes_valid_html():
     module = _load("generate_dashboard")
     dashboard_path = module.main()
     assert dashboard_path.exists()
-    content = dashboard_path.read_text()
+    content = dashboard_path.read_text(encoding="utf-8")
     assert "LLM Gateway Dashboard" in content
+
+
+def test_adaptive_routing_example_shifts_traffic():
+    module = _load("adaptive_routing")
+    history = module.main()
+    assert len(history) == 8
+    # Early requests picked fast baseline models
+    assert history[0] in {"gpt-4o-mini", "claude-haiku-4-5"}
+    # Later requests shifted away from degraded models
+    assert history[-1] not in {"gpt-4o-mini", "claude-haiku-4-5"}
+
+
+def test_circuit_breaker_example_trips_and_bypasses():
+    module = _load("circuit_breaker_demo")
+    history = module.main()
+    assert len(history) == 5
+    # First 2 requests had fallback attempts (attempts=2)
+    assert history[0][1] == 2
+    assert history[1][1] == 2
+    # Subsequent requests fast-failed the failing endpoint (attempts=1)
+    assert history[2][1] == 1
+    assert history[3][1] == 1
+
+
+def test_async_routing_example_completes_batch():
+    module = _load("async_routing")
+    count = module.main()
+    assert count == 25
