@@ -4,55 +4,79 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Code style: ruff](https://img.shields.io/badge/lint-ruff-informational)](https://github.com/astral-sh/ruff)
+[![Type Checked: mypy](https://img.shields.io/badge/type_check-mypy_strict-brightgreen)](https://mypy-lang.org/)
 
-A multi-provider LLM gateway: routes each request to the best model
-across providers by **cost**, **latency**, **quality**, or a tunable
-blend of all three, with automatic **fallback** on failure and a
-self-contained **metrics dashboard** — zero required third-party
-dependencies.
+**Production-grade multi-provider LLM gateway:** intelligent cost/latency/quality routing, automatic fallback, circuit breakers, dynamic EWMA performance tracking, async batch processing, and a zero-dependency metrics dashboard — built with pure standard library Python.
 
-## The problem
+---
 
-Teams calling LLMs in production almost always end up needing more than
-one model:
+## The Production LLM Challenge
 
-- **Cost varies by 40x or more** between the cheapest and most capable
-  models — routing every request to the flagship model is the single
-  most common source of an LLM bill nobody wanted.
-- **A single provider is a single point of failure.** An outage, a rate
-  limit, or a regional incident on one provider shouldn't take down the
-  whole feature if a comparable model on another provider could have
-  served the request.
-- **The cost/latency/quality tradeoff is usually hardcoded as an
-  afterthought** — a `if cheap_mode:` flag — rather than an explicit,
-  swappable policy that can differ per route or be tuned without a
-  redeploy.
+Deploying generative AI features into production exposes fundamental infrastructure challenges:
 
-`llmgateway` packages routing, fallback, and metrics as a small library
-that makes this tradeoff explicit and observable.
+1. **Massive Cost Disparity (40x–100x Spread):** Calling flagship reasoning models for simple classification or summarization is the single largest driver of budget overruns.
+2. **Provider Single-Point-of-Failure (SPOF):** Upstream API outages, regional network partitions, and rate limit storms take down downstream services if cross-provider fallback isn't automated.
+3. **Static Hardcoded Routing Anti-Patterns:** Codebases littered with `if cheap_mode:` or static model strings prevent dynamic traffic shifting during latency spikes or provider degradation.
+4. **Tail Latency Invisibility:** Mean latency hides severe P95/P99 latency degradation that violates enterprise SLAs.
 
-## Architecture
+`llmgateway` solves this by decoupling routing policies, fault tolerance, and observability into a lightweight, extensible architecture.
+
+---
+
+## Architecture & Request Flow
 
 ```mermaid
 flowchart LR
-    Request --> Gateway["LLMGateway"]
-    Registry["Model registry"] --> Gateway
-    Gateway --> Strategy["RoutingStrategy\n(Cost/Latency/Quality/Weighted)"]
-    Strategy --> Client["Model call"]
-    Client -->|fail| Strategy
-    Client -->|success| Metrics["MetricsStore"] --> Dashboard["dashboard.html"]
+    Request["Incoming Request\n(Prompt, Constraints)"] --> Gateway["LLMGateway / AsyncLLMGateway"]
+    Breaker{"Circuit Breaker\nActive?"} -->|Closed/Half-Open| Strategy["RoutingStrategy\n(Cost / Latency / Quality / Weighted / Adaptive / Cascade)"]
+    Gateway --> Breaker
+    Strategy --> Client["Model Client\n(HttpModelClient / MockModelClient)"]
+    Client -->|Fail / Outage| Fallback["Circuit Breaker Update\nShrink Pool & Re-Route"]
+    Fallback --> Strategy
+    Client -->|Success| Metrics["MetricsStore (JSONL)\n(P50/P90/P95/P99 Percentiles)"]
+    Metrics --> Dashboard["Standalone Dashboard\n(Responsive Light/Dark HTML)"]
 ```
 
-See [`docs/architecture.md`](docs/architecture.md) for the fallback flow
-and design rationale.
+---
 
-## Installation
+## Key Features
+
+- **6 Pluggable Routing Strategies:**
+  - `CostOptimizedStrategy`: Minimizes estimated USD spend per request.
+  - `LatencyOptimizedStrategy`: Minimizes response time using catalog baselines.
+  - `QualityOptimizedStrategy`: Prioritizes empirical benchmark capabilities.
+  - `WeightedScoreStrategy`: Tunable composite score using intra-set min-max normalization.
+  - `AdaptiveRoutingStrategy` (EWMA): Dynamically measures live response times and shifts traffic away from degrading providers in real time.
+  - `FallbackCascadeStrategy`: Deterministic priority tiers with fallback cascades.
+- **Circuit Breaker Pattern:** Tracks consecutive failures per provider (`CLOSED`, `OPEN`, `HALF_OPEN`) to fast-fail dead endpoints and eliminate wasted retry latency.
+- **Sync & Async Engine (`LLMGateway` & `AsyncLLMGateway`):** Native async support with bounded concurrency semaphores for high-throughput batch workloads.
+- **Zero Required External Dependencies:** Pure Python standard library implementation (`urllib.request`, `asyncio`, `dataclasses`, `json`).
+- **Telemetry & Self-Contained Dashboard:** Append-only JSONL event store, percentile computation (P50, P90, P95, P99), token volume accounting, and a self-contained responsive HTML/CSS dashboard.
+
+---
+
+## Strategy Comparison & Trade-Off Matrix
+
+| Strategy | Primary Optimization | Responds to Live Degradation | Ideal Workload / Use Case |
+| :--- | :--- | :---: | :--- |
+| **`CostOptimized`** | Minimum \$ / request | No | Offline batch processing, embeddings, ETL extraction |
+| **`LatencyOptimized`** | Minimum catalog ms | No | Interactive autocomplete, real-time voice agents |
+| **`QualityOptimized`** | Maximum eval score | No | Complex multi-step reasoning, medical/legal analysis |
+| **`WeightedScore`** | Tunable trade-off blend | No | General consumer applications balancing SLA and spend |
+| **`AdaptiveRouting`** | Real-time EWMA latency | **Yes** | High-traffic production APIs with volatile provider SLAs |
+| **`FallbackCascade`** | Explicit provider tier | No | Enterprise compliance pinning (e.g. primary vs secondary) |
+
+---
+
+## Quickstart
+
+### 1. Installation
 
 ```bash
 pip install -e ".[dev]"
 ```
 
-## Quickstart
+### 2. Basic Routing with Automatic Fallback
 
 ```python
 from llmgateway import LLMGateway, MODEL_REGISTRY, MockModelClient, WeightedScoreStrategy
@@ -61,86 +85,128 @@ models = list(MODEL_REGISTRY.values())
 clients = {m.name: MockModelClient(m, seed=i) for i, m in enumerate(models)}
 
 gateway = LLMGateway(
-    models, clients,
+    models=models,
+    clients=clients,
     strategy=WeightedScoreStrategy(cost_weight=1.0, latency_weight=1.0, quality_weight=1.5),
+    enable_circuit_breaker=True,
 )
 
-response = gateway.route("Summarize this earnings report in three bullet points.")
-print(response.model, response.cost_usd, response.latency_ms)
+response = gateway.route("Summarize this quarterly earnings report in three bullet points.")
+print(f"Routed to: {response.model} | Cost: ${response.cost_usd:.5f} | Latency: {response.latency_ms:.0f}ms")
 ```
 
-Swap `MockModelClient` for a real provider SDK call — `LLMGateway` only
-depends on a `.call(prompt) -> ClientResponse` interface.
-
-### Compare routing strategies
+### 3. Adaptive Dynamic Routing (EWMA)
 
 ```python
-from llmgateway import CostOptimizedStrategy, QualityOptimizedStrategy
+from llmgateway import LLMGateway, MODEL_REGISTRY, MockModelClient, AdaptiveRoutingStrategy
 
-cheap_gateway = LLMGateway(models, clients, CostOptimizedStrategy())
-best_gateway = LLMGateway(models, clients, QualityOptimizedStrategy())
+# Automatically detects latency spikes and shifts traffic in real time
+strategy = AdaptiveRoutingStrategy(alpha=0.4, latency_weight=3.0, cost_weight=1.0)
+gateway = LLMGateway(list(MODEL_REGISTRY.values()), clients, strategy=strategy)
+
+# Calls automatically update the strategy's internal EWMA weights
+response = gateway.route("Classify this incoming customer ticket.")
 ```
 
-### Generate the metrics dashboard
+### 4. Asynchronous Batch Processing
 
 ```python
-from llmgateway import write_dashboard
+import asyncio
+from llmgateway import AsyncLLMGateway, MODEL_REGISTRY, MockModelClient, CostOptimizedStrategy
 
-write_dashboard(metrics_store.load(), "dashboard.html")
+async def process_batch():
+    gateway = AsyncLLMGateway(list(MODEL_REGISTRY.values()), clients, CostOptimizedStrategy())
+    prompts = [f"Classify ticket #{i}" for i in range(50)]
+    
+    # Process concurrently with bounded concurrency limit of 10
+    responses = await gateway.route_batch(prompts, concurrency_limit=10)
+    print(f"Processed {len(responses)} requests concurrently.")
+
+asyncio.run(process_batch())
 ```
 
-### CLI
+### 5. Connecting Real Provider Endpoints
 
-```bash
-llmgateway demo --requests 50 --strategy weighted --dashboard dashboard.html
+Use `HttpModelClient` for OpenAI, Anthropic, Ollama, or vLLM endpoints with zero extra dependencies:
+
+```python
+from llmgateway import HttpModelClient, LLMGateway, MODEL_REGISTRY, WeightedScoreStrategy
+
+clients = {
+    "gpt-4o-mini": HttpModelClient(
+        api_url="https://api.openai.com/v1/chat/completions",
+        api_key="your-openai-key",
+        model_name="gpt-4o-mini",
+    ),
+    "claude-haiku-4-5": HttpModelClient(
+        api_url="https://api.anthropic.com/v1/messages",
+        api_key="your-anthropic-key",
+        model_name="claude-haiku-4-5",
+    ),
+}
 ```
 
-Full runnable examples in [`examples/`](examples/):
+---
+
+## CLI & Observability Tools
+
+The CLI provides synthetic stress testing, comparative strategy benchmarking, and offline log inspection.
 
 ```bash
-python examples/basic_routing.py         # single request with fallback
-python examples/compare_strategies.py    # same prompts, four strategies, different models chosen
-python examples/generate_dashboard.py    # batch of requests -> dashboard.html
+# 1. Run a 50-request demo with circuit breaker protection and render dashboard.html
+llmgateway demo --requests 50 --strategy adaptive --dashboard dashboard.html
+
+# 2. Execute side-by-side benchmark comparing all strategies on identical workload
+llmgateway benchmark --requests 20 --dashboard benchmark.html
+
+# 3. Inspect an existing metrics JSONL log directly in the terminal
+llmgateway inspect gateway_metrics.jsonl
 ```
 
-## Key design decisions
+Runnable scripts in [`examples/`](examples/):
+- [`examples/basic_routing.py`](examples/basic_routing.py): Core single-request routing with fallback.
+- [`examples/compare_strategies.py`](examples/compare_strategies.py): Side-by-side strategy trade-off comparison.
+- [`examples/adaptive_routing.py`](examples/adaptive_routing.py): Dynamic traffic shifting during provider latency spikes.
+- [`examples/circuit_breaker_demo.py`](examples/circuit_breaker_demo.py): Outage simulation, circuit tripping, and recovery.
+- [`examples/async_routing.py`](examples/async_routing.py): High-concurrency async batch processing.
+- [`examples/generate_dashboard.py`](examples/generate_dashboard.py): Synthetic telemetry batch to HTML dashboard.
 
-- **`RoutingStrategy` is a one-method interface** — `LLMGateway` never
-  branches on which strategy is active; adding a new policy is a new
-  class, not a gateway change.
-- **`WeightedScoreStrategy` normalizes cost/latency within the candidate
-  set** (min-max), so weight configurations stay meaningful even as the
-  model registry changes.
-- **Fallback re-invokes the strategy on the shrunk candidate pool**, so
-  a cost-optimized gateway falls back to the next-*cheapest* model, not
-  an arbitrary one.
-- **Failed calls aren't billed** — matching how providers actually charge.
-- **The dashboard is one static HTML file** — no server, no JS framework,
-  easy to attach to a CI artifact and trivial to test.
+---
 
-## Why this matters
+## Key Design Principles
 
-The gap between "call an LLM" and "run an LLM-backed feature in
-production" is routing, reliability, and cost visibility — the same gap
-that turned single-cloud-provider dependence into a solved problem for
-infrastructure a decade ago. Making the cost/latency/quality tradeoff an
-explicit, swappable policy — instead of a hardcoded model string — is
-what lets a team change that tradeoff per route, per customer tier, or
-per incident, without a code review turning into a philosophical debate
-about which model is "the good one."
+1. **One-Method Interface Boundary:** `LLMGateway` never switches on strategy types. Adding new policies (e.g. contextual bandits, data-residency compliance) is purely additive.
+2. **Min-Max Intra-Candidate Normalization:** Normalizing within the active candidate set prevents weight distortion across vastly different model pricing scales.
+3. **Strategy-Preserving Fallback:** During failure, the gateway re-invokes `strategy.select(remaining)` rather than falling back down an arbitrary list.
+4. **Billing Correctness:** Failed attempts that produce no tokens are recorded with $\$0.00$ cost, mirroring real cloud billing.
+5. **Zero-Dependency Static Artifacts:** The metrics dashboard is a single self-contained HTML file that opens offline, attaches to CI artifacts, and supports automatic dark mode.
 
-## Development
+---
+
+## Development & Quality Assurance
 
 ```bash
+# Install development dependencies
 pip install -e ".[dev]"
+
+# Format and linting
+ruff format src tests examples
 ruff check src tests examples
+
+# Static type checking
 mypy src
-pytest --cov=llmgateway --cov-report=term-missing
+
+# Run test suite with strict coverage enforcement
+pytest --cov=llmgateway --cov-report=term-missing --cov-fail-under=90
 ```
+
+---
 
 ## License
 
 [MIT](LICENSE)
+
+---
 
 ## Author
 
