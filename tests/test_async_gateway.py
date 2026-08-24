@@ -100,7 +100,9 @@ def test_async_gateway_records_metrics(tmp_path):
         "cheap": MockModelClient(CHEAP, seed=1, failure_rate=0.0),
         "premium": MockModelClient(PREMIUM, seed=1, failure_rate=0.0),
     }
-    gateway = AsyncLLMGateway([CHEAP, PREMIUM], clients, CostOptimizedStrategy(), metrics_store=store)
+    gateway = AsyncLLMGateway(
+        [CHEAP, PREMIUM], clients, CostOptimizedStrategy(), metrics_store=store
+    )
 
     async def run():
         await gateway.route("hello async")

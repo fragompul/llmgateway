@@ -16,10 +16,7 @@ def main() -> list[str]:
 
     # Create clients with custom latency behavior:
     # Initially, claude-haiku-4-5 is fast (650ms baseline).
-    clients = {
-        m.name: MockModelClient(m, seed=i, failure_rate=0.0)
-        for i, m in enumerate(models)
-    }
+    clients = {m.name: MockModelClient(m, seed=i, failure_rate=0.0) for i, m in enumerate(models)}
 
     strategy = AdaptiveRoutingStrategy(alpha=0.5, latency_weight=3.0, cost_weight=1.0)
     gateway = LLMGateway(models, clients, strategy)

@@ -58,7 +58,10 @@ def test_metrics_store_records_and_reloads(tmp_path):
 
 def test_metrics_store_handles_corrupt_lines(tmp_path):
     log_file = tmp_path / "metrics.jsonl"
-    log_file.write_text('{"model": "m1", "provider": "p", "strategy": "s", "cost_usd": 0.01, "latency_ms": 100, "success": true, "attempts": 1}\nINVALID_JSON_HERE\n\n', encoding="utf-8")
+    log_file.write_text(
+        '{"model": "m1", "provider": "p", "strategy": "s", "cost_usd": 0.01, "latency_ms": 100, "success": true, "attempts": 1}\nINVALID_JSON_HERE\n\n',
+        encoding="utf-8",
+    )
     store = MetricsStore(log_file)
     records = store.load()
     assert len(records) == 1
@@ -72,7 +75,17 @@ def test_metrics_store_load_missing_file_returns_empty(tmp_path):
 
 def test_metrics_store_clear(tmp_path):
     store = MetricsStore(tmp_path / "metrics.jsonl")
-    store.record(RequestRecord(model="m1", provider="p", strategy="s", cost_usd=0.01, latency_ms=100, success=True, attempts=1))
+    store.record(
+        RequestRecord(
+            model="m1",
+            provider="p",
+            strategy="s",
+            cost_usd=0.01,
+            latency_ms=100,
+            success=True,
+            attempts=1,
+        )
+    )
     assert len(store.load()) == 1
     store.clear()
     assert len(store.load()) == 0
@@ -80,9 +93,39 @@ def test_metrics_store_clear(tmp_path):
 
 def test_aggregate_by_model_computes_correct_stats():
     records = [
-        RequestRecord(model="m1", provider="p", strategy="s", cost_usd=0.01, latency_ms=100, success=True, attempts=1, tokens_in=10, tokens_out=20),
-        RequestRecord(model="m1", provider="p", strategy="s", cost_usd=0.02, latency_ms=200, success=False, attempts=2, tokens_in=10, tokens_out=0),
-        RequestRecord(model="m2", provider="p", strategy="s", cost_usd=0.05, latency_ms=50, success=True, attempts=1, tokens_in=5, tokens_out=15),
+        RequestRecord(
+            model="m1",
+            provider="p",
+            strategy="s",
+            cost_usd=0.01,
+            latency_ms=100,
+            success=True,
+            attempts=1,
+            tokens_in=10,
+            tokens_out=20,
+        ),
+        RequestRecord(
+            model="m1",
+            provider="p",
+            strategy="s",
+            cost_usd=0.02,
+            latency_ms=200,
+            success=False,
+            attempts=2,
+            tokens_in=10,
+            tokens_out=0,
+        ),
+        RequestRecord(
+            model="m2",
+            provider="p",
+            strategy="s",
+            cost_usd=0.05,
+            latency_ms=50,
+            success=True,
+            attempts=1,
+            tokens_in=5,
+            tokens_out=15,
+        ),
     ]
 
     stats = aggregate_by_model(records)
@@ -102,8 +145,24 @@ def test_aggregate_by_model_computes_correct_stats():
 
 def test_aggregate_by_strategy_computes_summary():
     records = [
-        RequestRecord(model="m1", provider="p", strategy="cost", cost_usd=0.01, latency_ms=100, success=True, attempts=1),
-        RequestRecord(model="m2", provider="p", strategy="quality", cost_usd=0.05, latency_ms=500, success=True, attempts=1),
+        RequestRecord(
+            model="m1",
+            provider="p",
+            strategy="cost",
+            cost_usd=0.01,
+            latency_ms=100,
+            success=True,
+            attempts=1,
+        ),
+        RequestRecord(
+            model="m2",
+            provider="p",
+            strategy="quality",
+            cost_usd=0.05,
+            latency_ms=500,
+            success=True,
+            attempts=1,
+        ),
     ]
     summary = aggregate_by_strategy(records)
     assert "cost" in summary

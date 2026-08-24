@@ -39,9 +39,7 @@ def _get_strategy(name: str) -> RoutingStrategy:
         "cost": CostOptimizedStrategy(),
         "latency": LatencyOptimizedStrategy(),
         "quality": QualityOptimizedStrategy(),
-        "weighted": WeightedScoreStrategy(
-            cost_weight=1.0, latency_weight=1.0, quality_weight=1.5
-        ),
+        "weighted": WeightedScoreStrategy(cost_weight=1.0, latency_weight=1.0, quality_weight=1.5),
         "adaptive": AdaptiveRoutingStrategy(alpha=0.4, latency_weight=2.0),
         "cascade": FallbackCascadeStrategy(
             priority_order=["claude-sonnet-5", "gpt-4o", "claude-haiku-4-5"]
@@ -216,24 +214,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Enable circuit breaker protection",
     )
     demo_p.add_argument("--metrics", default="gateway_metrics.jsonl", help="Metrics output file")
-    demo_p.add_argument(
-        "--dashboard", default="dashboard.html", help="HTML dashboard output file"
-    )
+    demo_p.add_argument("--dashboard", default="dashboard.html", help="HTML dashboard output file")
     demo_p.set_defaults(func=cmd_demo)
 
     # Benchmark subcommand
     bench_p = sub.add_parser(
         "benchmark", help="Run side-by-side comparison across all routing strategies"
     )
-    bench_p.add_argument(
-        "--requests", type=int, default=30, help="Number of requests per strategy"
-    )
+    bench_p.add_argument("--requests", type=int, default=30, help="Number of requests per strategy")
     bench_p.add_argument(
         "--failure-rate", type=float, default=0.05, help="Simulated transient failure rate"
     )
-    bench_p.add_argument(
-        "--metrics", default="benchmark_metrics.jsonl", help="Metrics output file"
-    )
+    bench_p.add_argument("--metrics", default="benchmark_metrics.jsonl", help="Metrics output file")
     bench_p.add_argument(
         "--dashboard", default="benchmark_dashboard.html", help="HTML dashboard output file"
     )

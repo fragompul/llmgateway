@@ -28,8 +28,7 @@ async def async_main() -> int:
     )
 
     prompts = [
-        f"Analyze financial statement #{i} and extract key EBITDA drivers."
-        for i in range(25)
+        f"Analyze financial statement #{i} and extract key EBITDA drivers." for i in range(25)
     ]
 
     print(f"Submitting {len(prompts)} prompts concurrently (concurrency limit = 8)...")

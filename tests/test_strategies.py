@@ -10,9 +10,30 @@ from llmgateway.strategies import (
     WeightedScoreStrategy,
 )
 
-CHEAP = ModelSpec("cheap", "p", cost_per_1m_input=0.5, cost_per_1m_output=1.0, baseline_latency_ms=2000, quality_score=0.6)
-FAST = ModelSpec("fast", "p", cost_per_1m_input=3.0, cost_per_1m_output=6.0, baseline_latency_ms=300, quality_score=0.8)
-BEST = ModelSpec("best", "p", cost_per_1m_input=10.0, cost_per_1m_output=20.0, baseline_latency_ms=2500, quality_score=0.99)
+CHEAP = ModelSpec(
+    "cheap",
+    "p",
+    cost_per_1m_input=0.5,
+    cost_per_1m_output=1.0,
+    baseline_latency_ms=2000,
+    quality_score=0.6,
+)
+FAST = ModelSpec(
+    "fast",
+    "p",
+    cost_per_1m_input=3.0,
+    cost_per_1m_output=6.0,
+    baseline_latency_ms=300,
+    quality_score=0.8,
+)
+BEST = ModelSpec(
+    "best",
+    "p",
+    cost_per_1m_input=10.0,
+    cost_per_1m_output=20.0,
+    baseline_latency_ms=2500,
+    quality_score=0.99,
+)
 CANDIDATES = [CHEAP, FAST, BEST]
 
 
