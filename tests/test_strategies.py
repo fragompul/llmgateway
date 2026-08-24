@@ -2,7 +2,9 @@ import pytest
 
 from llmgateway.providers import ModelSpec
 from llmgateway.strategies import (
+    AdaptiveRoutingStrategy,
     CostOptimizedStrategy,
+    FallbackCascadeStrategy,
     LatencyOptimizedStrategy,
     QualityOptimizedStrategy,
     WeightedScoreStrategy,
@@ -51,7 +53,29 @@ def test_weighted_score_rejects_negative_weights():
         WeightedScoreStrategy(cost_weight=-1)
 
 
+def test_fallback_cascade_selects_first_available():
+    cascade = FallbackCascadeStrategy(priority_order=["non-existent", "fast", "cheap"])
+    assert cascade.select(CANDIDATES).name == "fast"
+
+
+def test_fallback_cascade_fallback_to_quality_when_no_match():
+    cascade = FallbackCascadeStrategy(priority_order=["unrelated-1", "unrelated-2"])
+    assert cascade.select(CANDIDATES).name == "best"
+
+
+def test_fallback_cascade_invalid_params():
+    with pytest.raises(ValueError):
+        FallbackCascadeStrategy(priority_order=[])
+
+
 def test_strategies_raise_on_empty_candidates():
-    for strategy in [CostOptimizedStrategy(), LatencyOptimizedStrategy(), QualityOptimizedStrategy(), WeightedScoreStrategy()]:
+    for strategy in [
+        CostOptimizedStrategy(),
+        LatencyOptimizedStrategy(),
+        QualityOptimizedStrategy(),
+        WeightedScoreStrategy(),
+        AdaptiveRoutingStrategy(),
+        FallbackCascadeStrategy(priority_order=["fast"]),
+    ]:
         with pytest.raises(ValueError):
             strategy.select([])
